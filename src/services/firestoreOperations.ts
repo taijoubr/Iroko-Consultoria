@@ -63,14 +63,14 @@ export async function ensureDefaultSettings(ownerId: string): Promise<void> {
     const batch = writeBatch(db);
     batch.set(ref, {
       ownerId,
-      boletoSurchargePercent: 5,
+      boletoSurchargePercent: 0,
       boletoInstallment1Days: 24,
       boletoInstallment2Days: 45,
-      refMonthlyInterestRate: 3,
-      refAnnualInterestRate: 42.58,
-      refMonthlyCet: 5.33,
-      refAnnualCet: 88.25,
-      refIofAmount: 2.98,
+      refMonthlyInterestRate: 0,
+      refAnnualInterestRate: 0,
+      refMonthlyCet: 0,
+      refAnnualCet: 0,
+      refIofAmount: 0,
       sellerName: 'Iroko Consultoria',
       sellerSignatureName: '',
       sellerDocument: '',
@@ -170,6 +170,7 @@ export interface RegisterPurchaseInput {
   billingDate: string;
   referenceDate: string;
   paymentMethod: PurchasePaymentMethod;
+  manualSurchargePercent?: number;
   overrideOriginalTotal?: number;
   overrideEffectiveTotal?: number;
   notes: string;
@@ -217,7 +218,7 @@ export async function registerPurchase(
   const calc = calculatePurchaseFinancials(
     input.items,
     input.paymentMethod,
-    settings.boletoSurchargePercent,
+    Math.max(0, Number(input.manualSurchargePercent ?? 0) || 0),
     input.referenceDate || input.purchaseDate,
     settings.boletoInstallment1Days,
     settings.boletoInstallment2Days,
@@ -675,7 +676,7 @@ export async function updatePurchase(
   const calc = calculatePurchaseFinancials(
     input.items,
     input.paymentMethod,
-    settings.boletoSurchargePercent,
+    Math.max(0, Number(input.manualSurchargePercent ?? 0) || 0),
     input.referenceDate || input.purchaseDate,
     settings.boletoInstallment1Days,
     settings.boletoInstallment2Days,

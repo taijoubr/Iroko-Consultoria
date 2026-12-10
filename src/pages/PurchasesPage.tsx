@@ -63,6 +63,7 @@ export function PurchasesPage({
   const [billingDate, setBillingDate] = useState('');
   const [referenceDate, setReferenceDate] = useState(getTodayISO());
   const [paymentMethod, setPaymentMethod] = useState<PurchasePaymentMethod>('BOLETO_2X');
+  const [manualSurchargePercent, setManualSurchargePercent] = useState<string>('');
   const [overrideOriginalTotal, setOverrideOriginalTotal] = useState<string>('');
   const [overrideEffectiveTotal, setOverrideEffectiveTotal] = useState<string>('');
   const [notes, setNotes] = useState('');
@@ -268,6 +269,13 @@ export function PurchasesPage({
     return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
   };
 
+  const parseDecimalNonNegative = (raw: string): number | undefined => {
+    const trimmed = raw.trim();
+    if (!trimmed) return undefined;
+    const parsed = Number(trimmed.replace(',', '.'));
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
+  };
+
   const resetFormToNew = () => {
     const initialCat = settings?.categories?.[0] || 'Perfumaria';
     setEditingPurchase(null);
@@ -279,6 +287,7 @@ export function PurchasesPage({
     setBillingDate('');
     setReferenceDate(getTodayISO());
     setPaymentMethod('BOLETO_2X');
+    setManualSurchargePercent('');
     setOverrideOriginalTotal('');
     setOverrideEffectiveTotal('');
     setNotes('');
@@ -323,16 +332,22 @@ export function PurchasesPage({
         ? p.originalTotal.toFixed(2).replace('.', ',')
         : ''
     );
-    const expectedEstimatedSurcharge =
-      p.paymentMethod === 'BOLETO_2X'
-        ? round2(p.originalTotal * ((settings?.boletoSurchargePercent ?? 5) / 100))
-        : 0;
-    const expectedEstimatedEffective = round2(p.originalTotal + expectedEstimatedSurcharge);
-    setOverrideEffectiveTotal(
-      Math.abs(expectedEstimatedEffective - p.effectiveTotal) > 0.01
-        ? p.effectiveTotal.toFixed(2).replace('.', ',')
-        : ''
-    );
+    if (
+      p.paymentMethod === 'BOLETO_2X' &&
+      p.surchargePercentApplied > 0 &&
+      Math.abs(round2(p.originalTotal * (1 + p.surchargePercentApplied / 100)) - p.effectiveTotal) <=
+        0.02
+    ) {
+      setManualSurchargePercent(String(p.surchargePercentApplied).replace('.', ','));
+      setOverrideEffectiveTotal('');
+    } else {
+      setManualSurchargePercent('');
+      setOverrideEffectiveTotal(
+        Math.abs(p.effectiveTotal - p.originalTotal) > 0.01
+          ? p.effectiveTotal.toFixed(2).replace('.', ',')
+          : ''
+      );
+    }
     setNotes(p.notes || '');
     setItems(
       p.items.map((it) => ({
@@ -375,10 +390,11 @@ export function PurchasesPage({
 
   const estimatedCalc = useMemo(() => {
     const parsedOverrideOrig = parseDecimalPositive(overrideOriginalTotal);
+    const parsedManualRate = parseDecimalNonNegative(manualSurchargePercent) ?? 0;
     return calculatePurchaseFinancials(
       effectiveItemsForPreview,
       paymentMethod,
-      settings?.boletoSurchargePercent ?? 5,
+      parsedManualRate,
       referenceDate || purchaseDate,
       settings?.boletoInstallment1Days ?? 24,
       settings?.boletoInstallment2Days ?? 45,
@@ -387,6 +403,7 @@ export function PurchasesPage({
   }, [
     effectiveItemsForPreview,
     paymentMethod,
+    manualSurchargePercent,
     settings,
     referenceDate,
     purchaseDate,
@@ -396,10 +413,11 @@ export function PurchasesPage({
   const liveCalc = useMemo(() => {
     const parsedOverrideOrig = parseDecimalPositive(overrideOriginalTotal);
     const parsedOverrideEff = parseDecimalPositive(overrideEffectiveTotal);
+    const parsedManualRate = parseDecimalNonNegative(manualSurchargePercent) ?? 0;
     return calculatePurchaseFinancials(
       effectiveItemsForPreview,
       paymentMethod,
-      settings?.boletoSurchargePercent ?? 5,
+      parsedManualRate,
       referenceDate || purchaseDate,
       settings?.boletoInstallment1Days ?? 24,
       settings?.boletoInstallment2Days ?? 45,
@@ -409,6 +427,7 @@ export function PurchasesPage({
   }, [
     effectiveItemsForPreview,
     paymentMethod,
+    manualSurchargePercent,
     settings,
     referenceDate,
     purchaseDate,
@@ -732,6 +751,10 @@ export function PurchasesPage({
         billingDate,
         referenceDate,
         paymentMethod,
+        manualSurchargePercent:
+          paymentMethod === 'BOLETO_2X'
+            ? parseDecimalNonNegative(manualSurchargePercent) ?? 0
+            : 0,
         overrideOriginalTotal: parseDecimalPositive(overrideOriginalTotal),
         overrideEffectiveTotal: parseDecimalPositive(overrideEffectiveTotal),
         notes,
@@ -1111,9 +1134,7 @@ export function PurchasesPage({
                 className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none disabled:opacity-50"
               >
                 <option value="A_VISTA">À vista (sem acréscimo)</option>
-                <option value="BOLETO_2X">
-                  Boleto parcelado 2x (+{settings?.boletoSurchargePercent ?? 5}% estimado)
-                </option>
+                <option value="BOLETO_2X">Boleto parcelado 2x (taxa manual)</option>
               </select>
             </div>
 
@@ -1740,7 +1761,7 @@ export function PurchasesPage({
             );
           })()}
 
-          {/* Override totals + Notes */}
+          {/* Override totals + Manual Boleto Fee + Notes */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
             <div className="sm:col-span-3">
               <label className="block text-xs font-medium text-zinc-300">
@@ -1762,7 +1783,34 @@ export function PurchasesPage({
               </span>
             </div>
 
-            <div className="sm:col-span-4">
+            {paymentMethod === 'BOLETO_2X' && (
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-amber-300">
+                  Taxa do Boleto (%)
+                </label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  disabled={Boolean(editingPurchase && !editEligibility.allowed)}
+                  value={manualSurchargePercent}
+                  onChange={(e) => {
+                    setManualSurchargePercent(e.target.value.replace(/[^0-9.,]/g, ''));
+                    if (overrideEffectiveTotal) {
+                      setOverrideEffectiveTotal('');
+                    }
+                  }}
+                  placeholder="0,00"
+                  className="font-mono-num mt-1 w-full rounded-lg border border-amber-800/70 bg-zinc-950 px-3 py-2 text-xs font-medium text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none disabled:opacity-50"
+                />
+                <span className="mt-1 block text-[10px] text-zinc-500">
+                  {parseDecimalPositive(overrideEffectiveTotal) !== undefined
+                    ? `Calculada: ${formatPercent(liveCalc.surchargePercentApplied)}`
+                    : 'Rateada nos itens'}
+                </span>
+              </div>
+            )}
+
+            <div className={paymentMethod === 'BOLETO_2X' ? 'sm:col-span-3' : 'sm:col-span-4'}>
               <div className="flex items-center justify-between gap-1">
                 <label className="block text-xs font-medium text-emerald-300">
                   Valor Pago Real do Pedido (R$)
@@ -1773,7 +1821,7 @@ export function PurchasesPage({
                     onClick={() => setOverrideEffectiveTotal('')}
                     className="text-[10px] font-medium text-zinc-400 hover:text-zinc-200"
                   >
-                    Usar estimado
+                    Limpar
                   </button>
                 )}
               </div>
@@ -1785,17 +1833,17 @@ export function PurchasesPage({
                 onChange={(e) =>
                   setOverrideEffectiveTotal(e.target.value.replace(/[^0-9.,]/g, ''))
                 }
-                placeholder={`Estimado: ${estimatedCalc.effectiveTotal.toFixed(2).replace('.', ',')}`}
+                placeholder={estimatedCalc.effectiveTotal.toFixed(2).replace('.', ',')}
                 className="font-mono-num mt-1 w-full rounded-lg border border-emerald-800/70 bg-zinc-950 px-3 py-2 text-xs font-medium text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none disabled:opacity-50"
               />
               <span className="mt-1 block text-[10px] text-zinc-400">
                 {parseDecimalPositive(overrideEffectiveTotal) !== undefined
                   ? `Taxa real aplicada: ${formatCurrency(liveCalc.surchargeAmount)} (${formatPercent(liveCalc.surchargePercentApplied)})`
-                  : 'Opcional: informe o total real pago para zerar diferença de taxa.'}
+                  : 'Opcional: informe o total real pago no boleto.'}
               </span>
             </div>
 
-            <div className="sm:col-span-5">
+            <div className={paymentMethod === 'BOLETO_2X' ? 'sm:col-span-4' : 'sm:col-span-5'}>
               <label className="block text-xs font-medium text-zinc-300">Observações</label>
               <input
                 type="text"
@@ -1821,11 +1869,7 @@ export function PurchasesPage({
                 )}
               </div>
               <span className="text-[11px] text-zinc-400">
-                Parâmetros informativos: Juros {formatPercent(settings?.refMonthlyInterestRate ?? 3)} a.m. ·{' '}
-                {formatPercent(settings?.refAnnualInterestRate ?? 42.58)} a.a. · CET{' '}
-                {formatPercent(settings?.refMonthlyCet ?? 5.33)} a.m. /{' '}
-                {formatPercent(settings?.refAnnualCet ?? 88.25)} a.a. · IOF{' '}
-                {formatCurrency(settings?.refIofAmount ?? 2.98)} (não somado aos {settings?.boletoSurchargePercent ?? 5}%)
+                O acréscimo informado é rateado automaticamente no custo unitário de cada produto para as vendas.
               </span>
             </div>
 
@@ -1931,14 +1975,13 @@ export function PurchasesPage({
               </div>
             </div>
 
-            <div className="text-[11px] text-zinc-400">
-              Condições históricas salvas neste pedido: Juros{' '}
-              {formatPercent(selectedPurchase.financialParamsSnapshot?.refMonthlyInterestRate)} a.m. ·{' '}
-              CET {formatPercent(selectedPurchase.financialParamsSnapshot?.refMonthlyCet)} a.m. ·{' '}
-              IOF informado {formatCurrency(selectedPurchase.financialParamsSnapshot?.refIofAmount)} ·{' '}
-              Prazos {selectedPurchase.financialParamsSnapshot?.boletoInstallment1Days}/
-              {selectedPurchase.financialParamsSnapshot?.boletoInstallment2Days} dias.
-            </div>
+            {selectedPurchase.paymentMethod === 'BOLETO_2X' && (
+              <div className="text-[11px] text-zinc-400">
+                Prazos de vencimento do boleto:{' '}
+                {selectedPurchase.financialParamsSnapshot?.boletoInstallment1Days ?? 24}/
+                {selectedPurchase.financialParamsSnapshot?.boletoInstallment2Days ?? 45} dias.
+              </div>
+            )}
 
             <div className="overflow-x-auto rounded-lg border border-zinc-800">
               <table className="w-full text-left text-xs">

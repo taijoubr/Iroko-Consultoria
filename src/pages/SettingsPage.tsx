@@ -29,14 +29,8 @@ export function SettingsPage() {
     cashEntries,
   } = useAppData();
 
-  const [boletoSurchargePercent, setBoletoSurchargePercent] = useState(5);
   const [boletoInstallment1Days, setBoletoInstallment1Days] = useState(24);
   const [boletoInstallment2Days, setBoletoInstallment2Days] = useState(45);
-  const [refMonthlyInterestRate, setRefMonthlyInterestRate] = useState(3);
-  const [refAnnualInterestRate, setRefAnnualInterestRate] = useState(42.58);
-  const [refMonthlyCet, setRefMonthlyCet] = useState(5.33);
-  const [refAnnualCet, setRefAnnualCet] = useState(88.25);
-  const [refIofAmount, setRefIofAmount] = useState(2.98);
 
   const [sellerName, setSellerName] = useState('');
   const [sellerSignatureName, setSellerSignatureName] = useState('');
@@ -60,14 +54,8 @@ export function SettingsPage() {
 
   useEffect(() => {
     if (!settings) return;
-    setBoletoSurchargePercent(settings.boletoSurchargePercent);
     setBoletoInstallment1Days(settings.boletoInstallment1Days);
     setBoletoInstallment2Days(settings.boletoInstallment2Days);
-    setRefMonthlyInterestRate(settings.refMonthlyInterestRate);
-    setRefAnnualInterestRate(settings.refAnnualInterestRate);
-    setRefMonthlyCet(settings.refMonthlyCet);
-    setRefAnnualCet(settings.refAnnualCet);
-    setRefIofAmount(settings.refIofAmount);
     setSellerName(settings.sellerName);
     setSellerSignatureName(settings.sellerSignatureName ?? '');
     setSellerDocument(settings.sellerDocument);
@@ -95,14 +83,14 @@ export function SettingsPage() {
         user.uid,
         settings,
         {
-          boletoSurchargePercent,
+          boletoSurchargePercent: 0,
           boletoInstallment1Days,
           boletoInstallment2Days,
-          refMonthlyInterestRate,
-          refAnnualInterestRate,
-          refMonthlyCet,
-          refAnnualCet,
-          refIofAmount,
+          refMonthlyInterestRate: 0,
+          refAnnualInterestRate: 0,
+          refMonthlyCet: 0,
+          refAnnualCet: 0,
+          refIofAmount: 0,
           sellerName,
           sellerSignatureName,
           sellerDocument,
@@ -114,7 +102,7 @@ export function SettingsPage() {
           allowNegativeStock,
           categories,
         },
-        `Atualização administrativa (Boleto ${boletoSurchargePercent}%, Prazos ${boletoInstallment1Days}/${boletoInstallment2Days}d, Estoque Negativo: ${allowNegativeStock ? 'Sim' : 'Não'})`
+        `Atualização administrativa (Prazos Boleto ${boletoInstallment1Days}/${boletoInstallment2Days}d, Estoque Negativo: ${allowNegativeStock ? 'Sim' : 'Não'})`
       );
       setSavedMsg('Configurações salvas e registradas no histórico. Operações antigas permanecem inalteradas.');
     } finally {
@@ -198,27 +186,14 @@ export function SettingsPage() {
         <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-5 space-y-4">
           <div>
             <h2 className="font-display text-sm font-semibold text-zinc-100">
-              Taxas de Compras e Prazos de Boleto (Avon &amp; Natura)
+              Prazos Padrão de Boleto (Avon &amp; Natura)
             </h2>
             <p className="mt-0.5 text-xs text-zinc-400">
-              Alterações aqui aplicadas valem apenas para compras futuras. Compras anteriores preservam o histórico gravado.
+              Define apenas os prazos padrão de vencimento para compras em boleto 2x. A taxa ou valor pago real é informado manualmente ao registrar cada compra.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div>
-              <label className="block text-xs font-medium text-zinc-300">
-                Acréscimo Estimado Boleto 2x (%)
-              </label>
-              <input
-                type="number"
-                min={0}
-                step="0.01"
-                value={boletoSurchargePercent}
-                onChange={(e) => setBoletoSurchargePercent(Number(e.target.value))}
-                className="font-mono-num mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
-              />
-            </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="block text-xs font-medium text-zinc-300">
                 Prazo 1ª Parcela (dias)
@@ -242,69 +217,6 @@ export function SettingsPage() {
                 onChange={(e) => setBoletoInstallment2Days(Number(e.target.value))}
                 className="font-mono-num mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
               />
-            </div>
-          </div>
-
-          <div className="border-t border-zinc-800 pt-3">
-            <p className="mb-2 text-xs font-medium text-zinc-300">
-              Parâmetros Informativos de Referência (registrados nas compras, sem soma duplicada aos {boletoSurchargePercent}%)
-            </p>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-              <div>
-                <label className="block text-[11px] text-zinc-400">Juros Mensais (%)</label>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={refMonthlyInterestRate}
-                  onChange={(e) => setRefMonthlyInterestRate(Number(e.target.value))}
-                  className="font-mono-num mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-zinc-400">Juros Anuais (%)</label>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={refAnnualInterestRate}
-                  onChange={(e) => setRefAnnualInterestRate(Number(e.target.value))}
-                  className="font-mono-num mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-zinc-400">CET Mensal (%)</label>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={refMonthlyCet}
-                  onChange={(e) => setRefMonthlyCet(Number(e.target.value))}
-                  className="font-mono-num mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-zinc-400">CET Anual (%)</label>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={refAnnualCet}
-                  onChange={(e) => setRefAnnualCet(Number(e.target.value))}
-                  className="font-mono-num mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] text-zinc-400">IOF Informado (R$)</label>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={refIofAmount}
-                  onChange={(e) => setRefIofAmount(Number(e.target.value))}
-                  className="font-mono-num mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
-                />
-              </div>
             </div>
           </div>
         </section>
