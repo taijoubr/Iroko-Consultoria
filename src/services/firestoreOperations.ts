@@ -13,6 +13,7 @@ import type {
   AppSettings,
   Brand,
   CardSettlement,
+  CashEntryMethod,
   Client,
   Commission,
   DeliveryStatus,
@@ -2680,6 +2681,74 @@ export async function createManualExpense(
   }
 }
 
+export async function saveCashEntry(
+  ownerId: string,
+  data: {
+    date: string;
+    category: string;
+    description: string;
+    method: CashEntryMethod;
+    amount: number;
+    notes: string;
+  },
+  existingId?: string
+): Promise<string> {
+  if (!data.description.trim()) {
+    throw new Error('Informe uma descrição para a entrada no caixa.');
+  }
+  if (!Number.isFinite(data.amount) || data.amount <= 0) {
+    throw new Error('Informe um valor maior que zero.');
+  }
+
+  const entryId = existingId || generateId('cash');
+  const ref = doc(db, 'cashEntries', entryId);
+
+  try {
+    const batch = writeBatch(db);
+    if (existingId) {
+      batch.update(ref, {
+        date: data.date,
+        category: sanitizeStr(data.category || 'Caixinha / Aporte', 80),
+        description: sanitizeStr(data.description, 200),
+        method: data.method,
+        amount: round2(data.amount),
+        notes: sanitizeStr(data.notes, 300),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.set(ref, {
+        ownerId,
+        date: data.date,
+        category: sanitizeStr(data.category || 'Caixinha / Aporte', 80),
+        description: sanitizeStr(data.description, 200),
+        method: data.method,
+        amount: round2(data.amount),
+        notes: sanitizeStr(data.notes, 300),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+    return entryId;
+  } catch (err) {
+    handleFirestoreError(
+      err,
+      existingId ? OperationType.UPDATE : OperationType.CREATE,
+      `cashEntries/${entryId}`
+    );
+  }
+}
+
+export async function deleteCashEntry(entryId: string): Promise<void> {
+  try {
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'cashEntries', entryId));
+    await batch.commit();
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `cashEntries/${entryId}`);
+  }
+}
+
 export async function registerPersonalConsumption(
   ownerId: string,
   product: Product,
@@ -2951,6 +3020,7 @@ export async function resetOperationalData(
   options: { includeClients: boolean }
 ): Promise<number> {
   const targetCollections = [
+    'cashEntries',
     'commissions',
     'cardSettlements',
     'payments',

@@ -38,6 +38,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
     receivables,
     payments,
     cardSettlements,
+    cashEntries,
     dataLoading,
   } = useAppData();
 
@@ -124,7 +125,14 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
     const recebidoCartaoLiquidoPeriodo = round2(
       periodSettledCards.reduce((acc, c) => acc + c.netDepositedAmount, 0)
     );
-    const totalRecebidoPeriodo = round2(recebidoDiretoPeriodo + recebidoCartaoLiquidoPeriodo);
+    const recebidoCaixinhaPeriodo = round2(
+      cashEntries
+        .filter((ce) => isDateInRange(ce.date, range.start, range.end))
+        .reduce((acc, ce) => acc + ce.amount, 0)
+    );
+    const totalRecebidoPeriodo = round2(
+      recebidoDiretoPeriodo + recebidoCartaoLiquidoPeriodo + recebidoCaixinhaPeriodo
+    );
 
     // 7. Total a Receber (carteira aberta total)
     const openReceivables = receivables.filter((r) => r.status !== 'PAGO');
@@ -172,6 +180,7 @@ export function DashboardPage({ onNavigate }: DashboardPageProps) {
     purchases,
     payments,
     cardSettlements,
+    cashEntries,
     payables,
     stockLots,
     receivables,

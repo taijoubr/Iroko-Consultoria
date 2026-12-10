@@ -495,6 +495,27 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidCashEntry(data) {
+      return data.keys().hasAll([
+          'ownerId', 'date', 'category', 'description', 'method',
+          'amount', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'date', 'category', 'description', 'method',
+          'amount', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidStr(data.date, 1, 20)
+        && isValidStr(data.category, 1, 80)
+        && isValidStr(data.description, 1, 200)
+        && data.method in ['DINHEIRO', 'PIX', 'CONTA']
+        && data.amount is number && data.amount > 0
+        && isValidStr(data.notes, 0, 300)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // Connection check path
     match /test/{docId} {
       allow get: if isSignedIn() && isValidId(docId);
@@ -745,6 +766,21 @@ service cloud.firestore {
           'defaultCommissionPercent', 'active', 'notes', 'updatedAt'
         ]);
       allow delete: if isAdmin() && isValidId(sellerId) && existing().ownerId == request.auth.uid;
+    }
+
+    match /cashEntries/{entryId} {
+      allow get: if isAdmin() && isValidId(entryId) && existing().ownerId == request.auth.uid;
+      allow list: if isBootstrappedAdmin() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAdmin() && isValidId(entryId) && isValidCashEntry(incoming())
+        && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(entryId) && isValidCashEntry(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'date', 'category', 'description', 'method', 'amount', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(entryId) && existing().ownerId == request.auth.uid;
     }
   }
 }

@@ -330,6 +330,21 @@ export interface PersonalConsumption {
   createdAt?: Timestamp | unknown;
 }
 
+export type CashEntryMethod = 'DINHEIRO' | 'PIX' | 'CONTA';
+
+export interface CashEntry {
+  id: string;
+  ownerId: string;
+  date: string;
+  category: string;
+  description: string;
+  method: CashEntryMethod;
+  amount: number;
+  notes: string;
+  createdAt?: Timestamp | unknown;
+  updatedAt?: Timestamp | unknown;
+}
+
 export interface Seller {
   id: string;
   ownerId: string;

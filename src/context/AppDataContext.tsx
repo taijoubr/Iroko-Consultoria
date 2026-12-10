@@ -26,6 +26,7 @@ import { ensureDefaultSettings } from '../services/firestoreOperations';
 import type {
   AppSettings,
   CardSettlement,
+  CashEntry,
   Client,
   Commission,
   Payable,
@@ -64,6 +65,7 @@ interface AppDataContextValue {
   personalConsumptions: PersonalConsumption[];
   commissions: Commission[];
   sellers: Seller[];
+  cashEntries: CashEntry[];
 }
 
 const AppDataContext = createContext<AppDataContextValue | undefined>(undefined);
@@ -114,6 +116,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
   const [personalConsumptions, setPersonalConsumptions] = useState<PersonalConsumption[]>([]);
   const [commissions, setCommissions] = useState<Commission[]>([]);
   const [sellers, setSellers] = useState<Seller[]>([]);
+  const [cashEntries, setCashEntries] = useState<CashEntry[]>([]);
 
   const isAuthorized = Boolean(
     user &&
@@ -158,13 +161,14 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       setPersonalConsumptions([]);
       setCommissions([]);
       setSellers([]);
+      setCashEntries([]);
       return;
     }
 
     setDataLoading(true);
     const uid = user.uid;
     let initialLoaded = 0;
-    const totalStreams = 15;
+    const totalStreams = 16;
     const markLoaded = () => {
       initialLoaded += 1;
       if (initialLoaded >= totalStreams) setDataLoading(false);
@@ -219,6 +223,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
       subscribeCol<PersonalConsumption>('personalConsumptions', setPersonalConsumptions),
       subscribeCol<Commission>('commissions', setCommissions),
       subscribeCol<Seller>('sellers', setSellers),
+      subscribeCol<CashEntry>('cashEntries', setCashEntries),
     ];
 
     return () => {
@@ -282,6 +287,7 @@ export function AppDataProvider({ children }: { children: React.ReactNode }) {
         personalConsumptions,
         commissions,
         sellers,
+        cashEntries,
       }}
     >
       {children}

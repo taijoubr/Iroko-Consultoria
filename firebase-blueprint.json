@@ -579,6 +579,33 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "CashEntry": {
+      "title": "CashEntry",
+      "description": "Entrada manual de caixa (caixinha, aporte, saldo inicial ou reforço financeiro).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 20 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "method": { "type": "string", "enum": ["DINHEIRO", "PIX", "CONTA"] },
+        "amount": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "date",
+        "category",
+        "description",
+        "method",
+        "amount",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -641,6 +668,10 @@
     "/sellers/{sellerId}": {
       "schema": { "$ref": "#/entities/Seller" },
       "description": "Cadastro de vendedores comissionados."
+    },
+    "/cashEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/CashEntry" },
+      "description": "Entradas manuais de caixa (caixinha, aportes e saldo inicial)."
     }
   }
 }

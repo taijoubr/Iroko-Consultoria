@@ -30,6 +30,7 @@ export function ReportsPage() {
     payments,
     cardSettlements,
     personalConsumptions,
+    cashEntries,
   } = useAppData();
 
   const [tab, setTab] = useState<ReportTab>('GERAL');
@@ -159,7 +160,12 @@ export function ReportsPage() {
         .reduce((acc, p) => acc + p.amount, 0)
     );
     const recebidoCartao = round2(pCards.reduce((acc, c) => acc + c.netDepositedAmount, 0));
-    const totalRecebido = round2(recebidoDireto + recebidoCartao);
+    const recebidoExtras = round2(
+      cashEntries
+        .filter((ce) => isDateInRange(ce.date, range.start, range.end))
+        .reduce((acc, ce) => acc + ce.amount, 0)
+    );
+    const totalRecebido = round2(recebidoDireto + recebidoCartao + recebidoExtras);
     const totalAReceber = round2(
       receivables
         .filter((r) => r.status !== 'PAGO')
@@ -238,6 +244,7 @@ export function ReportsPage() {
     purchases,
     payments,
     cardSettlements,
+    cashEntries,
     payables,
     personalConsumptions,
     receivables,

@@ -1,17 +1,21 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarClock, CheckCircle2, Plus } from 'lucide-react';
+import { CalendarClock, CheckCircle2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Modal } from '../components/ui/Modal';
 import { PeriodFilterBar } from '../components/ui/PeriodFilterBar';
 import { useAppData } from '../context/AppDataContext';
 import {
   createManualExpense,
+  deleteCashEntry,
   registerPayablePayment,
   registerReceivablePayment,
+  saveCashEntry,
   settleCardOperator,
   updateReceivableDueDate,
 } from '../services/firestoreOperations';
 import type {
   CardSettlement,
+  CashEntry,
+  CashEntryMethod,
   Payable,
   PeriodPreset,
   Receivable,
@@ -44,6 +48,7 @@ export function FinancePage({
     sales,
     cardSettlements,
     commissions,
+    cashEntries,
   } = useAppData();
 
   const [tab, setTab] = useState<'FLUXO' | 'RECEBER' | 'PAGAR' | 'CARTAO'>(initialTab || 'FLUXO');
@@ -93,6 +98,19 @@ export function FinancePage({
   const [cardOperator, setCardOperator] = useState('');
   const [cardNotes, setCardNotes] = useState('');
 
+  const [showCashEntryModal, setShowCashEntryModal] = useState(false);
+  const [editingCashEntry, setEditingCashEntry] = useState<CashEntry | null>(null);
+  const [ceDate, setCeDate] = useState(getTodayISO());
+  const [ceCategory, setCeCategory] = useState('Caixinha');
+  const [ceDesc, setCeDesc] = useState('');
+  const [ceMethod, setCeMethod] = useState<CashEntryMethod>('DINHEIRO');
+  const [ceAmount, setCeAmount] = useState<number>(0);
+  const [ceNotes, setCeNotes] = useState('');
+  const [ceSaving, setCeSaving] = useState(false);
+  const [ceError, setCeError] = useState<string | null>(null);
+  const [deleteCashTarget, setDeleteCashTarget] = useState<CashEntry | null>(null);
+  const [deletingCash, setDeletingCash] = useState(false);
+
   const today = getTodayISO();
   const range = useMemo(
     () => getDateRangeFromPreset(preset, customStart, customEnd),
@@ -108,6 +126,7 @@ export function FinancePage({
       category: string;
       description: string;
       amount: number;
+      manualEntry?: CashEntry;
     }[] = [];
 
     // Direct cash inflows (Dinheiro, PIX, Crédito Próprio installments)
@@ -125,6 +144,24 @@ export function FinancePage({
         category: translatePaymentMethod(p.method),
         description: `${p.clientName} · ${p.receiptNumber}`,
         amount: p.amount,
+      });
+    }
+
+    // Manual cash inflows (Caixinha, aportes, saldo inicial, reembolsos)
+    const manualInflows = cashEntries.filter((ce) =>
+      isDateInRange(ce.date, range.start, range.end)
+    );
+    for (const ce of manualInflows) {
+      const methodLabel =
+        ce.method === 'PIX' ? 'PIX' : ce.method === 'CONTA' ? 'Conta' : 'Dinheiro';
+      entries.push({
+        id: ce.id,
+        date: ce.date,
+        type: 'ENTRADA',
+        category: ce.category || 'Caixinha',
+        description: `${ce.description} · ${methodLabel}`,
+        amount: ce.amount,
+        manualEntry: ce,
       });
     }
 
@@ -200,7 +237,7 @@ export function FinancePage({
       interestPaid,
       financialExpenses,
     };
-  }, [payments, cardSettlements, payables, range]);
+  }, [payments, cashEntries, cardSettlements, payables, range]);
 
   const filteredReceivables = useMemo(() => {
     return receivables
@@ -312,6 +349,76 @@ export function FinancePage({
     setSettlingCard(null);
   };
 
+  const openNewCashEntryModal = () => {
+    setEditingCashEntry(null);
+    setCeError(null);
+    setCeDate(getTodayISO());
+    setCeCategory('Caixinha');
+    setCeDesc('');
+    setCeMethod('DINHEIRO');
+    setCeAmount(0);
+    setCeNotes('');
+    setShowCashEntryModal(true);
+  };
+
+  const openEditCashEntryModal = (entry: CashEntry) => {
+    setEditingCashEntry(entry);
+    setCeError(null);
+    setCeDate(entry.date);
+    setCeCategory(entry.category || 'Caixinha');
+    setCeDesc(entry.description);
+    setCeMethod(entry.method);
+    setCeAmount(entry.amount);
+    setCeNotes(entry.notes || '');
+    setShowCashEntryModal(true);
+  };
+
+  const handleSaveCashEntrySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    setCeError(null);
+    if (!ceDesc.trim()) {
+      setCeError('Informe uma descrição para a entrada no caixa.');
+      return;
+    }
+    if (ceAmount <= 0) {
+      setCeError('Informe um valor maior que zero.');
+      return;
+    }
+    setCeSaving(true);
+    try {
+      await saveCashEntry(
+        user.uid,
+        {
+          date: ceDate,
+          category: ceCategory,
+          description: ceDesc,
+          method: ceMethod,
+          amount: ceAmount,
+          notes: ceNotes,
+        },
+        editingCashEntry?.id
+      );
+      setShowCashEntryModal(false);
+      setEditingCashEntry(null);
+    } catch (err) {
+      setCeError(err instanceof Error ? err.message : 'Erro ao salvar entrada no caixa.');
+    } finally {
+      setCeSaving(false);
+    }
+  };
+
+  const handleConfirmDeleteCashEntry = async () => {
+    if (!deleteCashTarget) return;
+    setDeletingCash(true);
+    try {
+      await deleteCashEntry(deleteCashTarget.id);
+      setDeleteCashTarget(null);
+    } finally {
+      setDeletingCash(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
       {/* Sub-navigation tabs */}
@@ -341,14 +448,24 @@ export function FinancePage({
         </div>
 
         {tab === 'FLUXO' ? (
-          <PeriodFilterBar
-            preset={preset}
-            onPresetChange={setPreset}
-            customStart={customStart}
-            customEnd={customEnd}
-            onCustomStartChange={setCustomStart}
-            onCustomEndChange={setCustomEnd}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <PeriodFilterBar
+              preset={preset}
+              onPresetChange={setPreset}
+              customStart={customStart}
+              customEnd={customEnd}
+              onCustomStartChange={setCustomStart}
+              onCustomEndChange={setCustomEnd}
+            />
+            <button
+              type="button"
+              onClick={openNewCashEntryModal}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Adicionar Entrada / Caixinha
+            </button>
+          </div>
         ) : tab === 'PAGAR' || tab === 'RECEBER' ? (
           <div className="flex items-center gap-2">
             <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-1">
@@ -465,6 +582,7 @@ export function FinancePage({
                       <th className="px-4 py-3 font-medium">Categoria</th>
                       <th className="px-4 py-3 font-medium">Descrição</th>
                       <th className="px-4 py-3 text-right font-medium">Valor</th>
+                      <th className="px-4 py-3 text-right font-medium">Ações</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-800/70">
@@ -480,7 +598,14 @@ export function FinancePage({
                         >
                           {entry.type === 'ENTRADA' ? 'Entrada' : 'Saída'}
                         </td>
-                        <td className="px-4 py-2.5 text-zinc-300">{entry.category}</td>
+                        <td className="px-4 py-2.5 text-zinc-300">
+                          {entry.category}
+                          {entry.manualEntry && (
+                            <span className="ml-1.5 inline-block rounded bg-emerald-950/70 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                              Manual
+                            </span>
+                          )}
+                        </td>
                         <td className="px-4 py-2.5 text-zinc-200">{entry.description}</td>
                         <td
                           className={`font-mono-num px-4 py-2.5 text-right font-semibold ${
@@ -489,6 +614,30 @@ export function FinancePage({
                         >
                           {entry.type === 'ENTRADA' ? '+' : '-'}
                           {formatCurrency(entry.amount)}
+                        </td>
+                        <td className="px-4 py-2.5 text-right">
+                          {entry.manualEntry ? (
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => openEditCashEntryModal(entry.manualEntry!)}
+                                title="Editar entrada"
+                                className="rounded border border-zinc-700 bg-zinc-900 p-1 text-zinc-300 hover:bg-zinc-800"
+                              >
+                                <Pencil className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteCashTarget(entry.manualEntry!)}
+                                title="Excluir entrada"
+                                className="rounded border border-zinc-700 bg-zinc-900 p-1 text-zinc-400 hover:border-red-900/60 hover:bg-red-950/40 hover:text-red-400"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-[10px] text-zinc-600">—</span>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -1397,6 +1546,166 @@ export function FinancePage({
               </button>
             </div>
           </form>
+        )}
+      </Modal>
+
+      {/* Modal: Manual Cash Entry (Caixinha / Aporte) */}
+      <Modal
+        open={showCashEntryModal}
+        onClose={() => {
+          setShowCashEntryModal(false);
+          setEditingCashEntry(null);
+        }}
+        title={
+          editingCashEntry
+            ? 'Editar Entrada de Caixa'
+            : 'Adicionar Entrada no Caixa (Caixinha / Aporte)'
+        }
+        subtitle="Soma diretamente nas Entradas e no Saldo do Fluxo de Caixa sem alterar o faturamento de vendas."
+        maxWidth="md"
+      >
+        <form onSubmit={handleSaveCashEntrySubmit} className="space-y-4">
+          {ceError && (
+            <div className="rounded-lg border border-red-900/60 bg-red-950/50 px-3 py-2 text-xs text-red-300">
+              {ceError}
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-medium text-zinc-300">Descrição *</label>
+            <input
+              type="text"
+              required
+              value={ceDesc}
+              onChange={(e) => setCeDesc(e.target.value)}
+              placeholder="Ex.: Caixinha inicial, Aporte de caixa, Dinheiro em espécie"
+              className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="block text-xs font-medium text-zinc-300">Categoria</label>
+              <select
+                value={ceCategory}
+                onChange={(e) => setCeCategory(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
+              >
+                <option value="Caixinha">Caixinha</option>
+                <option value="Aporte / Reforço de Caixa">Aporte / Reforço de Caixa</option>
+                <option value="Saldo Inicial">Saldo Inicial</option>
+                <option value="Reembolso / Outros">Reembolso / Outros</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-zinc-300">Onde Entrou</label>
+              <select
+                value={ceMethod}
+                onChange={(e) => setCeMethod(e.target.value as CashEntryMethod)}
+                className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
+              >
+                <option value="DINHEIRO">Dinheiro (Caixinha)</option>
+                <option value="PIX">PIX</option>
+                <option value="CONTA">Conta Bancária</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="block text-xs font-medium text-zinc-300">Valor (R$) *</label>
+              <input
+                type="number"
+                min={0.01}
+                step="0.01"
+                required
+                value={ceAmount || ''}
+                onChange={(e) => setCeAmount(Number(e.target.value))}
+                placeholder="0,00"
+                className="font-mono-num mt-1 w-full rounded-lg border border-emerald-700/70 bg-zinc-950 px-3 py-2 text-xs font-semibold text-emerald-300 focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-zinc-300">Data *</label>
+              <input
+                type="date"
+                required
+                value={ceDate}
+                onChange={(e) => setCeDate(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-zinc-300">Observações</label>
+            <input
+              type="text"
+              value={ceNotes}
+              onChange={(e) => setCeNotes(e.target.value)}
+              placeholder="Opcional"
+              className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-emerald-500 focus:outline-none"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setShowCashEntryModal(false);
+                setEditingCashEntry(null);
+              }}
+              className="rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={ceSaving}
+              className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-500 disabled:opacity-60"
+            >
+              {ceSaving ? 'Salvando...' : editingCashEntry ? 'Salvar Alterações' : 'Adicionar ao Caixa'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal: Delete Cash Entry Confirmation */}
+      <Modal
+        open={Boolean(deleteCashTarget)}
+        onClose={() => setDeleteCashTarget(null)}
+        title="Excluir Entrada de Caixa"
+        subtitle={deleteCashTarget?.description}
+        maxWidth="md"
+      >
+        {deleteCashTarget && (
+          <div className="space-y-4">
+            <p className="text-xs text-zinc-300">
+              Deseja realmente remover a entrada{' '}
+              <strong>{deleteCashTarget.description}</strong> de{' '}
+              <strong className="font-mono-num text-emerald-400">
+                {formatCurrency(deleteCashTarget.amount)}
+              </strong>
+              ? O saldo do Fluxo de Caixa será recalculado imediatamente.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteCashTarget(null)}
+                className="rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteCashEntry}
+                disabled={deletingCash}
+                className="rounded-lg bg-red-600 px-4 py-2 text-xs font-medium text-white hover:bg-red-500 disabled:opacity-60"
+              >
+                {deletingCash ? 'Excluindo...' : 'Excluir Entrada'}
+              </button>
+            </div>
+          </div>
         )}
       </Modal>
     </div>

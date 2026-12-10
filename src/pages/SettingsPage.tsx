@@ -26,6 +26,7 @@ export function SettingsPage() {
     personalConsumptions,
     commissions,
     sellers,
+    cashEntries,
   } = useAppData();
 
   const [boletoSurchargePercent, setBoletoSurchargePercent] = useState(5);
@@ -141,6 +142,7 @@ export function SettingsPage() {
       personalConsumptions,
       commissions,
       sellers,
+      cashEntries,
     });
   };
 
@@ -154,6 +156,7 @@ export function SettingsPage() {
       { name: 'Contas_Receber', rows: receivables.map((r) => ({ Doc: r.documentNumber, Cliente: r.clientName, Parcela: `${r.installmentNumber}/${r.totalInstallments}`, Vencimento: r.dueDate, Total: r.totalAmount, Pago: r.paidAmount, Status: r.status })) },
       { name: 'Contas_Pagar', rows: payables.map((p) => ({ Descricao: p.description, Vencimento: p.dueDate, Total: p.totalAmount, Pago: p.paidAmount, Status: p.status })) },
       { name: 'Comissoes', rows: commissions.map((c) => ({ Vendedor: c.sellerName, Venda: c.saleDocumentNumber, Cliente: c.clientName, Vencimento: c.dueDate, Base: c.baseAmount, Percentual: c.commissionPercent, Comissao: c.commissionAmount, Pago: c.paidAmount, Status: c.status })) },
+      { name: 'Entradas_Caixa', rows: cashEntries.map((ce) => ({ Data: ce.date, Categoria: ce.category, Descricao: ce.description, Forma: ce.method, Valor: ce.amount, Observacoes: ce.notes })) },
     ]);
   };
 
