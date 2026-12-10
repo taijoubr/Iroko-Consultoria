@@ -15,6 +15,7 @@
         "refAnnualCet": { "type": "number" },
         "refIofAmount": { "type": "number" },
         "sellerName": { "type": "string", "maxLength": 120 },
+        "sellerSignatureName": { "type": "string", "maxLength": 120 },
         "sellerDocument": { "type": "string", "maxLength": 32 },
         "sellerPhone": { "type": "string", "maxLength": 32 },
         "sellerEmail": { "type": "string", "maxLength": 120 },

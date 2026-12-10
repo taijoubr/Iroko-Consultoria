@@ -1,5 +1,6 @@
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { auth } from '../lib/firebase';
 import type { AppSettings, Client, Payment, Receivable, Sale } from '../types';
 import {
   formatCurrency,
@@ -7,6 +8,10 @@ import {
   formatPercent,
   translatePaymentMethod,
 } from './formatters';
+
+if (typeof document !== 'undefined' && document.fonts) {
+  document.fonts.load('600 48px "Dancing Script"').catch(() => undefined);
+}
 
 function addHeaderBlock(
   doc: jsPDF,
@@ -86,27 +91,94 @@ function addSellerAndBuyerBoxes(
   return (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
 }
 
+function resolveSellerSignatureName(settings: AppSettings | null): string {
+  const customSig = settings?.sellerSignatureName?.trim();
+  if (customSig) return customSig;
+
+  const sellerName = settings?.sellerName?.trim();
+  if (sellerName && sellerName.toLowerCase() !== 'iroko consultoria') {
+    return sellerName;
+  }
+
+  const accountName = auth.currentUser?.displayName?.trim();
+  if (accountName) return accountName;
+
+  return sellerName || 'Iroko Consultoria';
+}
+
+function renderCursiveSignatureDataUrl(text: string): { dataUrl: string; aspect: number } | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const font = '600 72px "Dancing Script", "Brush Script MT", "Segoe Script", "Apple Chancery", cursive';
+  ctx.font = font;
+  const metrics = ctx.measureText(text);
+  const textWidth = Math.max(metrics.width, 160);
+
+  canvas.width = Math.ceil(textWidth + 80);
+  canvas.height = 130;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.font = font;
+  ctx.fillStyle = '#0f172a';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+
+  return {
+    dataUrl: canvas.toDataURL('image/png'),
+    aspect: canvas.width / canvas.height,
+  };
+}
+
 function addSignatures(doc: jsPDF, y: number, settings: AppSettings | null): void {
   const pageHeight = doc.internal.pageSize.getHeight();
   const pageWidth = doc.internal.pageSize.getWidth();
-  let sigY = y + 14;
+  const centerX = pageWidth / 2;
+
+  let sigY = y + 20;
   if (sigY > pageHeight - 34) {
     doc.addPage();
-    sigY = 30;
+    sigY = 36;
+  }
+
+  const signatureName = resolveSellerSignatureName(settings);
+  const signatureImg = renderCursiveSignatureDataUrl(signatureName);
+
+  if (signatureImg) {
+    const targetHeight = 13;
+    const targetWidth = Math.min(84, targetHeight * signatureImg.aspect);
+    const drawHeight = targetWidth / signatureImg.aspect;
+    doc.addImage(
+      signatureImg.dataUrl,
+      'PNG',
+      centerX - targetWidth / 2,
+      sigY - drawHeight + 1.5,
+      targetWidth,
+      drawHeight
+    );
+  } else {
+    doc.setFont('times', 'italic');
+    doc.setFontSize(14);
+    doc.setTextColor(15, 23, 42);
+    doc.text(signatureName, centerX, sigY - 3, { align: 'center' });
   }
 
   doc.setDrawColor(148, 163, 184);
-  doc.line(18, sigY, 92, sigY);
-  doc.line(pageWidth - 92, sigY, pageWidth - 18, sigY);
+  doc.line(centerX - 44, sigY, centerX + 44, sigY);
 
-  doc.setFontSize(8.5);
-  doc.setTextColor(71, 85, 105);
-  doc.text('Assinatura do Vendedor', 55, sigY + 5, { align: 'center' });
-  doc.text('Assinatura do Comprador', pageWidth - 55, sigY + 5, { align: 'center' });
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(15, 23, 42);
+  doc.text('Iroko Consultoria', centerX, sigY + 5, { align: 'center' });
 
   if (settings?.receiptFooter) {
+    doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
-    doc.text(settings.receiptFooter, pageWidth / 2, pageHeight - 10, { align: 'center' });
+    doc.setTextColor(71, 85, 105);
+    doc.text(settings.receiptFooter, centerX, pageHeight - 10, { align: 'center' });
   }
 }
 

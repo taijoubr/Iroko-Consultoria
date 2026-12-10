@@ -53,7 +53,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'ownerId', 'boletoSurchargePercent', 'boletoInstallment1Days', 'boletoInstallment2Days',
           'refMonthlyInterestRate', 'refAnnualInterestRate', 'refMonthlyCet', 'refAnnualCet',
-          'refIofAmount', 'sellerName', 'sellerDocument', 'sellerPhone', 'sellerEmail',
+          'refIofAmount', 'sellerName', 'sellerSignatureName', 'sellerDocument', 'sellerPhone', 'sellerEmail',
           'sellerAddress', 'receiptHeader', 'receiptFooter', 'allowNegativeStock',
           'categories', 'createdAt', 'updatedAt'
         ])
@@ -68,6 +68,7 @@ service cloud.firestore {
         && data.refAnnualCet is number && data.refAnnualCet >= 0
         && data.refIofAmount is number && data.refIofAmount >= 0
         && isValidStr(data.sellerName, 0, 120)
+        && (!('sellerSignatureName' in data) || isValidStr(data.sellerSignatureName, 0, 120))
         && isValidStr(data.sellerDocument, 0, 32)
         && isValidStr(data.sellerPhone, 0, 32)
         && isValidStr(data.sellerEmail, 0, 120)
@@ -541,7 +542,7 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'boletoSurchargePercent', 'boletoInstallment1Days', 'boletoInstallment2Days',
           'refMonthlyInterestRate', 'refAnnualInterestRate', 'refMonthlyCet', 'refAnnualCet',
-          'refIofAmount', 'sellerName', 'sellerDocument', 'sellerPhone', 'sellerEmail',
+          'refIofAmount', 'sellerName', 'sellerSignatureName', 'sellerDocument', 'sellerPhone', 'sellerEmail',
           'sellerAddress', 'receiptHeader', 'receiptFooter', 'allowNegativeStock',
           'categories', 'updatedAt'
         ]);

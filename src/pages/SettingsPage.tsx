@@ -39,6 +39,7 @@ export function SettingsPage() {
   const [refIofAmount, setRefIofAmount] = useState(2.98);
 
   const [sellerName, setSellerName] = useState('');
+  const [sellerSignatureName, setSellerSignatureName] = useState('');
   const [sellerDocument, setSellerDocument] = useState('');
   const [sellerPhone, setSellerPhone] = useState('');
   const [sellerEmail, setSellerEmail] = useState('');
@@ -68,6 +69,7 @@ export function SettingsPage() {
     setRefAnnualCet(settings.refAnnualCet);
     setRefIofAmount(settings.refIofAmount);
     setSellerName(settings.sellerName);
+    setSellerSignatureName(settings.sellerSignatureName ?? '');
     setSellerDocument(settings.sellerDocument);
     setSellerPhone(settings.sellerPhone);
     setSellerEmail(settings.sellerEmail);
@@ -102,6 +104,7 @@ export function SettingsPage() {
           refAnnualCet,
           refIofAmount,
           sellerName,
+          sellerSignatureName,
           sellerDocument,
           sellerPhone,
           sellerEmail,
@@ -380,6 +383,35 @@ export function SettingsPage() {
                 onChange={(e) => setReceiptFooter(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
               />
+            </div>
+            <div className="sm:col-span-2 grid grid-cols-1 gap-3 sm:grid-cols-2 items-end pt-1">
+              <div>
+                <label className="block text-xs font-medium text-zinc-300">
+                  Seu Nome na Assinatura do Recibo (Letra Cursiva)
+                </label>
+                <input
+                  type="text"
+                  value={sellerSignatureName}
+                  onChange={(e) => setSellerSignatureName(e.target.value)}
+                  placeholder={user?.displayName || 'Ex.: Nikolas Silva'}
+                  maxLength={120}
+                  className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs text-zinc-100 focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+              <div className="rounded-lg border border-zinc-800 bg-zinc-950/80 px-3 py-2 text-center">
+                <p
+                  className="text-xl leading-tight text-zinc-100"
+                  style={{ fontFamily: '"Dancing Script", "Brush Script MT", cursive' }}
+                >
+                  {sellerSignatureName.trim() ||
+                    (sellerName.trim() && sellerName.trim().toLowerCase() !== 'iroko consultoria'
+                      ? sellerName.trim()
+                      : user?.displayName || 'Seu Nome')}
+                </p>
+                <div className="mx-auto mt-1 w-44 border-t border-zinc-600 pt-1 text-[10px] font-semibold text-zinc-400">
+                  Iroko Consultoria
+                </div>
+              </div>
             </div>
           </div>
         </section>

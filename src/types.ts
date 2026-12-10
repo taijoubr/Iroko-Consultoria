@@ -26,6 +26,7 @@ export interface AppSettings {
   refAnnualCet: number;
   refIofAmount: number;
   sellerName: string;
+  sellerSignatureName?: string;
   sellerDocument: string;
   sellerPhone: string;
   sellerEmail: string;
